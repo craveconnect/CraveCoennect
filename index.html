@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CraveConnect</title>
+<link href="https://fonts.googleapis.com/css2?family=Yellowtail&family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#fffaf0;--card:#fff;--ink:#2a1a0e;--mute:#7a6a5a;--red:#d7141a;--gold:#f2b922;--line:#eadfce;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#1a120b;--card:#26190f;--ink:#f6ead8;--mute:#b5a38d;--line:#3a2a1b;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;max-width:480px;margin:0 auto;min-height:100vh;padding:env(safe-area-inset-top,0) 0 110px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+input{font:inherit;display:block;width:calc(100% - 36px);margin:8px 18px;padding:13px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px 18px 6px}
+.logo{font:400 36px/1 'Yellowtail',cursive;color:var(--red)}.logo b{color:var(--gold);font-weight:400}
+.small{color:var(--red);font-weight:600;font-size:13px}
+h2{font-size:18px;font-weight:800;margin:14px 18px 8px}
+.rest{display:flex;gap:14px;margin:0 18px 12px;padding:12px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;width:calc(100% - 36px);text-align:left;align-items:center}
+.tile{flex:none;width:64px;height:64px;border-radius:14px;display:grid;place-items:center;font-size:32px;background:var(--gold)}
+.meta{color:var(--mute);font-size:13px}.back{margin:12px 18px 0;color:var(--red);font-weight:600}
+.hero{margin:10px 18px;padding:18px;border-radius:18px;background:var(--red);color:#fff}.hero h1{margin:0;font-size:22px}
+.item,.row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--line)}
+.row{border:0;padding:8px 18px}.item b{display:block}
+.add,.btn{background:var(--gold);color:#2a1a0e;font-weight:800;border-radius:10px;padding:9px 16px}
+.btn{display:block;margin:12px 18px;width:calc(100% - 36px);padding:14px;border-radius:14px;background:var(--red);color:#fff}
+.qty{display:flex;gap:10px;align-items:center}.qty button{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);font-weight:800}
+.sum{margin:10px 18px;padding:12px;border-radius:14px;background:var(--card);border:1.5px solid var(--line)}
+.sum .row{padding:3px 0}.tot{font-weight:800;font-size:17px;border-top:1px solid var(--line)!important;margin-top:6px;padding-top:8px!important}
+.bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(444px,calc(100% - 36px));background:var(--red);color:#fff;font-weight:800;padding:16px 20px;border-radius:16px;display:flex;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.steps{margin:14px 18px;padding:0;list-style:none}.steps li{display:flex;gap:12px;align-items:center;padding:11px 0;color:var(--mute)}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:12px}
+.steps li.done{color:var(--ink);font-weight:600}.steps li.done .dot{background:var(--gold);border-color:var(--gold);color:#2a1a0e}
+.note{margin:14px 18px;padding:12px;border-radius:12px;border:1.5px dashed var(--gold);color:var(--mute);font-size:13px}
+.err{margin:8px 18px;color:var(--red);font-weight:600;font-size:14px}
+</style></head><body>
+<div id="app"><p class="note">Loading…</p></div>
+<script>
+const SUPABASE_URL="https://zbompsgkitccwfswtfly.supabase.co";
+const SUPABASE_KEY="sb_publishable_Ukspgy042br-oNvLpGvMKA_rdfEcKLu";
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const N=n=>"₦"+Number(n||0).toLocaleString("en-NG");
+const SERVICE=150;
+let S={v:"home",user:null,rs:[],menu:[],r:null,cart:{},oid:null,status:"received",err:"",loading:true};
+const cnt=()=>Object.values(S.cart).reduce((a,b)=>a+b.q,0);
+const sub=()=>Object.values(S.cart).reduce((a,b)=>a+b.q*b.p,0);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function init(){
+ const {data}=await sb.auth.getSession();S.user=data.session?.user||null;
+ sb.auth.onAuthStateChange((_e,s)=>{S.user=s?.user||null});
+ const r=await sb.from("restaurants").select("*").eq("is_open",true).order("id");
+ if(r.error)S.err="Could not load restaurants: "+r.error.message;
+ S.rs=r.data||[];S.loading=false;draw();
+}
+async function openRest(id){
+ S.r=S.rs.find(x=>x.id==id);S.cart={};S.v="menu";S.menu=[];draw();window.scrollTo(0,0);
+ const m=await sb.from("menu_items").select("*").eq("restaurant_id",id).eq("available",true).order("id");
+ S.menu=m.data||[];draw();
+}
+function add(i){const m=S.menu[i];S.cart[m.id]=S.cart[m.id]||{n:m.name,p:m.price,q:0};S.cart[m.id].q++;draw()}
+function chg(k,d){S.cart[k].q+=d;if(S.cart[k].q<=0)delete S.cart[k];if(!cnt())S.v="menu";draw()}
+function go(v){S.v=v;S.err="";window.scrollTo(0,0);draw()}
+async function auth(mode){
+ const email=document.getElementById("em").value.trim(),password=document.getElementById("pw").value;
+ const f=mode=="up"?sb.auth.signUp({email,password}):sb.auth.signInWithPassword({email,password});
+ const {data,error}=await f;
+ if(error){S.err=error.message;return draw()}
+ if(!data.session){S.err="Check your email to confirm your account, then log in.";return draw()}
+ S.user=data.session.user;S.err="";S.v=cnt()?"cart":"home";draw();
+}
+async function logout(){await sb.auth.signOut();S.user=null;S.v="home";draw()}
+async function place(){
+ const address=document.getElementById("ad").value.trim(),phone=document.getElementById("ph").value.trim();
+ if(address.length<5||phone.length<7){S.err="Please enter your delivery address and phone number.";return draw()}
+ const s=sub(),d=S.r.delivery_fee||0,t=s+d+SERVICE;
+ const o=await sb.from("orders").insert({restaurant_id:S.r.id,subtotal:s,delivery_fee:d,service_fee:SERVICE,total:t,address,phone}).select().single();
+ if(o.error){S.err="Order failed: "+o.error.message;return draw()}
+ const items=Object.values(S.cart).map(c=>({order_id:o.data.id,name:c.n,price:c.p,qty:c.q}));
+ const i=await sb.from("order_items").insert(items);
+ if(i.error){S.err="Order failed: "+i.error.message;return draw()}
+ S.oid=o.data.id;S.status="received";S.cart={};S.v="track";draw();poll();
+}
+function poll(){
+ const t=setInterval(async()=>{
+  if(S.v!="track"||!S.oid)return clearInterval(t);
+  const r=await sb.from("orders").select("status").eq("id",S.oid).single();
+  if(r.data&&r.data.status!=S.status){S.status=r.data.status;draw()}
+  if(S.status=="delivered"||S.status=="cancelled")clearInterval(t);
+ },4000);
+}
+function draw(){
+ const a=document.getElementById("app");
+ const head=`<header><div class="logo">Crave<b>Connect</b></div>${S.user?`<button class="small" onclick="logout()">Log out</button>`:`<button class="small" onclick="go('auth')">Log in</button>`}</header>`;
+ let h=head;
+ if(S.v=="home"){
+  h+=`<div class="meta" style="padding:0 18px">Delivering in Lekki, Lagos</div><h2>Open near you</h2>`;
+  if(S.err)h+=`<div class="err">${esc(S.err)}</div>`;
+  h+=S.loading?`<p class="note">Loading restaurants…</p>`:S.rs.length?S.rs.map(x=>`<button class="rest" onclick="openRest(${x.id})"><div class="tile">${esc(x.emoji||"🍽️")}</div><div><b>${esc(x.name)}</b><div class="meta">${esc(x.cuisine)} · ${esc(x.prep_time)}</div><div class="meta">Delivery ${N(x.delivery_fee)}</div></div></button>`).join(""):`<p class="note">No restaurants open right now.</p>`;
+ }else if(S.v=="menu"){
+  h+=`<button class="back" onclick="go('home')">‹ All restaurants</button><div class="hero"><h1>${esc(S.r.emoji)} ${esc(S.r.name)}</h1><div>${esc(S.r.cuisine)} · ${esc(S.r.prep_time)}</div></div>`;
+  h+=S.menu.length?S.menu.map((m,i)=>`<div class="item"><div><b>${esc(m.name)}</b>${N(m.price)}</div><button class="add" onclick="add(${i})">Add</button></div>`).join(""):`<p class="note">Loading menu…</p>`;
+  if(cnt())h+=`<div class="bar" role="button" tabindex="0" onclick="go('cart')" onkeydown="if(event.key=='Enter')go('cart')"><span>View order (${cnt()})</span><span>${N(sub())}</span></div>`;
+ }else if(S.v=="auth"){
+  h+=`<button class="back" onclick="go('home')">‹ Back</button><h2>Log in or sign up</h2><input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">${S.err?`<div class="err">${esc(S.err)}</div>`:""}<button class="btn" onclick="auth('in')">Log in</button><button class="btn" style="background:var(--gold);color:#2a1a0e" onclick="auth('up')">Create account</button>`;
+ }else if(S.v=="cart"){
+  const s=sub(),d=S.r.delivery_fee||0;
+  h+=`<button class="back" onclick="go('menu')">‹ Back to menu</button><h2>Your order</h2>`+Object.entries(S.cart).map(([k,c])=>`<div class="row"><div><b>${esc(c.n)}</b><div class="meta">${N(c.p)}</div></div><div class="qty"><button onclick="chg('${k}',-1)" aria-label="Remove one">−</button><b>${c.q}</b><button onclick="chg('${k}',1)" aria-label="Add one">+</button></div></div>`).join("")+
+  `<div class="sum"><div class="row"><span>Food</span><span>${N(s)}</span></div><div class="row"><span>Delivery</span><span>${N(d)}</span></div><div class="row"><span>Service fee</span><span>${N(SERVICE)}</span></div><div class="row tot"><span>Total</span><span>${N(s+d+SERVICE)}</span></div></div>`;
+  if(S.user){h+=`<input id="ad" placeholder="Delivery address" autocomplete="street-address"><input id="ph" type="tel" placeholder="Phone number" autocomplete="tel">${S.err?`<div class="err">${esc(S.err)}</div>`:""}<button class="btn" onclick="place()">Place order · ${N(s+d+SERVICE)}</button><p class="note">Pay on delivery for now. Online payment (Paystack) comes in the next step.</p>`}
+  else h+=`<button class="btn" onclick="go('auth')">Log in to place your order</button>`;
+ }else{
+  const L=["Order received","Restaurant is cooking","Rider picked up your order","On the way to you","Delivered. Enjoy!"],k=["received","cooking","picked_up","on_the_way","delivered"],st=k.indexOf(S.status);
+  h+=`<h2>Order #${S.oid}</h2>`+(S.status=="cancelled"?`<p class="note">This order was cancelled.</p>`:`<ul class="steps">${L.map((t,i)=>`<li class="${i<=st?"done":""}"><span class="dot">${i<=st?"✓":""}</span>${t}</li>`).join("")}</ul>`)+`<button class="btn" onclick="go('home')">Order something else</button>`;
+ }
+ a.innerHTML=h;
+}
+init();
+</script></body></html>
